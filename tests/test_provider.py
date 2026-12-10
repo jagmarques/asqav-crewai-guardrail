@@ -143,6 +143,9 @@ def test_health_check_true_when_initialized(fake_agent):
 def test_health_check_false_without_api_key(fake_agent, monkeypatch):
     provider = AsqavGuardrailProvider()
     monkeypatch.setattr(asqav.client, "_api_key", None, raising=False)
+    transport = getattr(asqav.client, "_transport", None)
+    if transport is not None:
+        monkeypatch.setattr(transport, "_api_key", None, raising=False)
     assert provider.health_check() is False
 
 

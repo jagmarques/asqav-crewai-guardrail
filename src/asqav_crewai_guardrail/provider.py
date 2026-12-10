@@ -197,4 +197,11 @@ class AsqavGuardrailProvider(AsqavAdapter):
         """
         from asqav import client as _client
 
-        return bool(getattr(_client, "_api_key", None)) and self._agent is not None
+        # asqav >= 0.10.15 keeps the key on _transport; older releases used a
+        # module-level _api_key. Prefer _transport when it is present.
+        transport = getattr(_client, "_transport", None)
+        if transport is not None:
+            api_key = getattr(transport, "_api_key", None)
+        else:
+            api_key = getattr(_client, "_api_key", None)
+        return bool(api_key) and self._agent is not None

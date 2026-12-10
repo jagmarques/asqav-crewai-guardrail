@@ -33,6 +33,10 @@ def fake_agent(monkeypatch):
     Returns the mock agent so tests can configure/inspect ``.sign``.
     """
     monkeypatch.setattr(asqav.client, "_api_key", "sk_test_client", raising=False)
+    # asqav >= 0.10.15 stores client state on asqav.client._transport.
+    transport = getattr(asqav.client, "_transport", None)
+    if transport is not None:
+        monkeypatch.setattr(transport, "_api_key", "sk_test_client", raising=False)
 
     agent = MagicMock()
     agent.agent_id = "ag_test"
