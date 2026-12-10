@@ -318,3 +318,47 @@ def test_decision_dataclass_defaults():
     d = GuardrailDecision(allow=True)
     assert d.reason is None
     assert d.metadata == {}
+
+
+# --- signed context binds tool_input; signature storage is bounded --------
+
+
+def test_signed_context_contains_tool_input_hash(fake_agent):
+    import hashlib
+    import json
+
+    provider = AsqavGuardrailProvider()
+    provider.evaluate(_req(tool_input={"q": "x", "token": "sekret"}))
+
+    context = fake_agent.sign.call_args.args[1]
+    expected = hashlib.sha256(
+        json.dumps(
+            {"q": "x", "token": "sekret"},
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+    ).hexdigest()
+    assert context["tool_input_sha256"] == expected
+    assert "sekret" not in str(context)
+
+
+def test_tool_input_hash_changes_when_input_changes(fake_agent):
+    provider = AsqavGuardrailProvider()
+    provider.evaluate(_req(tool_input={"q": "x", "n": 1}))
+    first = fake_agent.sign.call_args.args[1]["tool_input_sha256"]
+
+    provider.evaluate(_req(tool_input={"n": 1, "q": "x"}))
+    assert fake_agent.sign.call_args.args[1]["tool_input_sha256"] == first
+
+    provider.evaluate(_req(tool_input={"q": "y", "n": 1}))
+    assert fake_agent.sign.call_args.args[1]["tool_input_sha256"] != first
+
+
+def test_signatures_storage_is_bounded(fake_agent):
+    from asqav_crewai_guardrail.provider import _MAX_SIGNATURES
+
+    provider = AsqavGuardrailProvider()
+    for i in range(_MAX_SIGNATURES + 50):
+        provider.evaluate(_req(tool_input={"i": i}))
+    assert len(provider._signatures) <= _MAX_SIGNATURES

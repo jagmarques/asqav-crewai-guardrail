@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+from collections import deque
 from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol, runtime_checkable
@@ -25,6 +28,17 @@ _AUTHORIZE_ACTION_TYPE = "tool:authorize"
 
 # Default policy verdict reason when no custom policy or denylist matches.
 _DEFAULT_ALLOW_REASON = "default-allow"
+
+# Cap on retained signature objects. The deque drops the oldest entry past
+# this bound so a long-running provider does not grow memory without limit.
+_MAX_SIGNATURES = 1000
+
+
+def _tool_input_sha256(tool_input: object) -> str:
+    canonical = json.dumps(
+        tool_input, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 @dataclass
@@ -104,6 +118,7 @@ class AsqavGuardrailProvider(AsqavAdapter):
         **adapter_kwargs: Any,
     ) -> None:
         super().__init__(**adapter_kwargs)
+        self._signatures = deque(maxlen=_MAX_SIGNATURES)
         self._policy = policy
         self._denied: set[str] = set(denied_tools or ())
         self._fail_closed = fail_closed
@@ -124,6 +139,7 @@ class AsqavGuardrailProvider(AsqavAdapter):
 
         context = {
             "tool": request.tool_name,
+            "tool_input_sha256": _tool_input_sha256(request.tool_input),
             "agent_role": request.agent_role,
             "crew_id": request.crew_id,
             "task": request.task_description,
