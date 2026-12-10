@@ -25,7 +25,11 @@ def runtime(monkeypatch, tmp_path):
 
     monkeypatch.setenv("CREWAI_STORAGE_DIR", str(tmp_path))
     monkeypatch.delenv("ASQAV_MODE", raising=False)
-    monkeypatch.setattr(sdk, "_api_base", "https://api.asqav.com/api/v1")
+    monkeypatch.setattr(sdk, "_api_base", "https://api.asqav.com/api/v1", raising=False)
+    # asqav >= 0.10.15 stores client state on asqav.client._transport.
+    transport = getattr(sdk, "_transport", None)
+    if transport is not None:
+        monkeypatch.setattr(transport, "_api_base", "https://api.asqav.com/api/v1", raising=False)
     clear_all_tool_call_hooks()
     state = {"tool": 0, "model": 0, "later": 0, "sign": [], "sign_error": False}
 
@@ -73,8 +77,11 @@ def runtime(monkeypatch, tmp_path):
     asqav.init(api_key="test-only-key")
     yield state
     clear_all_tool_call_hooks()
-    if sdk._client is not None:
-        sdk._client.close()
+    http_client = getattr(sdk, "_client", None)
+    if http_client is None and transport is not None:
+        http_client = getattr(transport, "_client", None)
+    if http_client is not None:
+        http_client.close()
 
 
 def execute(native, state, allowed):
